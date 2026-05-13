@@ -1,0 +1,391 @@
+{
+  "name": "Weather Forecast",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -528,
+        0
+      ],
+      "id": "df1aeee1-5fcb-4ca4-a21d-ed814aa76e77",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.AZURE_OPENAI_ENDPOINT}}/openai/deployments/{{$env.AZURE_OPENAI_DEPLOYMENT_NAME}}/chat/completions?api-version={{$env.AZURE_OPENAI_API_VERSION}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "api-key",
+              "value": "={{ $env.AZURE_OPENAI_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Return only valid JSON. Create a short weather briefing from this data:\\nCity: {{$json.city}}\\nDescription: {{$json.description}}\\nTemperature: {{$json.temperature}} C\\nHumidity: {{$json.humidity}}%\\nPrecipitation: {{$json.precipitation}} mm\\nWind speed: {{$json.windSpeed}} km/h\\nWind gusts: {{$json.windGusts}} km/h\\nPriority: {{$json.priority}}\\nSevere: {{$json.severe}}\\n\\nJSON format:\\n{\\\"summary\\\":\\\"...\\\",\\\"priority\\\":\\\"normal\\\",\\\"critical\\\":false,\\\"recommendation\\\":\\\"...\\\"}\"\n    }\n  ],\n  \"max_completion_tokens\": 1000,\n  \"reasoning_effort\": \"low\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        96,
+        0
+      ],
+      "id": "7be7d337-3837-43a7-b1d5-87abaa6b0d1e",
+      "name": "Azure AI Summary",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=43.238949&longitude=76.889709&current=temperature_2m,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m&timezone=Asia%2FAlmaty",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -320,
+        0
+      ],
+      "id": "94a0ce0c-3688-46e7-91b2-e692ffdacad1",
+      "name": "HTTP Request: Open-Meteo API"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b6560d09-332c-4ca7-99aa-82b7d940adec",
+              "leftValue": "={{$json.critical}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1008,
+        -144
+      ],
+      "id": "e6d98602-9ba5-45c2-ac8f-f239edfb9fb6",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@dailybriefing.local",
+        "toEmail": "azamat@example.com",
+        "subject": "Critical Weather Alert",
+        "emailFormat": "text",
+        "text": "=Summary: {{$json.summary}}\n\nRecommendation:\n{{$json.recommendation}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1216,
+        -240
+      ],
+      "id": "d55b7599-d48a-4db2-971e-2325632fe90e",
+      "name": "Send an Email",
+      "webhookId": "c9fa4dd2-1f57-460a-a8c0-bfa66e4d242f",
+      "credentials": {
+        "smtp": {
+          "id": "yi0yXurACTUzks3x",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const current = $input.first().json.current;\n\nfunction getWeatherDescription(code) {\n  const weatherCodes = {\n    0: \"Clear sky\",\n    1: \"Mainly clear\",\n    2: \"Partly cloudy\",\n    3: \"Overcast\",\n\n    45: \"Fog\",\n    48: \"Depositing rime fog\",\n\n    51: \"Light drizzle\",\n    53: \"Moderate drizzle\",\n    55: \"Dense drizzle\",\n\n    56: \"Light freezing drizzle\",\n    57: \"Dense freezing drizzle\",\n\n    61: \"Slight rain\",\n    63: \"Moderate rain\",\n    65: \"Heavy rain\",\n\n    66: \"Light freezing rain\",\n    67: \"Heavy freezing rain\",\n\n    71: \"Slight snow fall\",\n    73: \"Moderate snow fall\",\n    75: \"Heavy snow fall\",\n\n    77: \"Snow grains\",\n\n    80: \"Slight rain showers\",\n    81: \"Moderate rain showers\",\n    82: \"Violent rain showers\",\n\n    85: \"Slight snow showers\",\n    86: \"Heavy snow showers\",\n\n    95: \"Thunderstorm\",\n    96: \"Thunderstorm with slight hail\",\n    99: \"Thunderstorm with heavy hail\"\n  };\n\n  return weatherCodes[code] || \"Unknown weather condition\";\n}\n\nconst weatherCode = current.weather_code;\nconst description = getWeatherDescription(weatherCode);\n\nconst temperature = current.temperature_2m;\nconst humidity = current.relative_humidity_2m;\nconst precipitation = current.precipitation;\nconst rain = current.rain;\nconst showers = current.showers;\nconst snowfall = current.snowfall;\nconst windSpeed = current.wind_speed_10m;\nconst windGusts = current.wind_gusts_10m;\n\nconst isHeavyWeatherCode = [\n  65, 67, 75, 82, 86, 95, 96, 99\n].includes(weatherCode);\n\nconst severe =\n  isHeavyWeatherCode ||\n  precipitation >= 10 ||\n  rain >= 10 ||\n  snowfall >= 5 ||\n  windSpeed >= 40 ||\n  windGusts >= 60;\n\nlet priority = \"normal\";\n\nif (severe) {\n  priority = \"critical\";\n}\n\nreturn [\n  {\n    json: {\n      city: \"Almaty\",\n      source: \"Open-Meteo\",\n      observedAt: current.time,\n      weatherCode,\n      description,\n      temperature,\n      humidity,\n      precipitation,\n      rain,\n      showers,\n      snowfall,\n      windSpeed,\n      windGusts,\n      severe,\n      priority\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        0
+      ],
+      "id": "9f39969f-2476-46c6-b645-4096cb30367d",
+      "name": "Transform Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const content = $json.content;\n\nlet parsed;\n\ntry {\n  parsed = JSON.parse(content);\n} catch (error) {\n  parsed = {\n    summary: content,\n    priority: \"normal\",\n    critical: false,\n    recommendation: \"No recommendation was generated.\"\n  };\n}\n\nreturn {\n  json: {\n    summary: parsed.summary,\n    priority: parsed.priority,\n    critical: parsed.critical === true || parsed.priority === \"critical\",\n    recommendation: parsed.recommendation,\n    createdAt: new Date().toISOString(),\n    \n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        -144
+      ],
+      "id": "62774f51-18d4-4637-8dd2-18bcd4b128e4",
+      "name": "Parse AI Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body || $json;\nconst content = body.choices?.[0]?.message?.content || null;\nconst errorMessage = body.error\n  ? body.error.message || JSON.stringify(body.error)\n  : null;\n\nreturn {\n  json: {\n    content: content,\n    errorMessage: errorMessage\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        0
+      ],
+      "id": "9751139f-0922-4979-bab9-08ccb902269c",
+      "name": "Normalize Azure Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d5dd283c-9d6b-4741-b391-fc668f45bc4f",
+              "leftValue": "={{$json.errorMessage}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        512,
+        0
+      ],
+      "id": "3b05a8bc-c101-4638-8444-285b4da924ed",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{$json.errorMessage}}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        96
+      ],
+      "id": "b5ca134d-0e30-46ca-8b07-bfa8d2dcdda0",
+      "name": "Stop: Azure AI Error"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nconst filePath = '/files/daily-briefing-log.csv';\n\nconst columns = [\n  'createdAt',\n  'summary',\n  'priority',\n  'critical',\n  'recommendation',\n  'notificationSent'\n];\n\nfunction escapeCsvValue(value) {\n  if (value === null || value === undefined) {\n    return '';\n  }\n\n  const stringValue = String(value);\n\n  if (\n    stringValue.includes(',') ||\n    stringValue.includes('\"') ||\n    stringValue.includes('\\n') ||\n    stringValue.includes('\\r')\n  ) {\n    return `\"${stringValue.replace(/\"/g, '\"\"')}\"`;\n  }\n\n  return stringValue;\n}\n\nconst sourceItems = $('Parse AI Response').all();\n\nconst inputItems = $input.all();\n\nlet notificationSent = false;\n\nif (inputItems.length > 0) {\n  notificationSent = inputItems.some((item) => {\n    return item.json.notificationSent === true;\n  });\n}\n\nconst fileExists = fs.existsSync(filePath);\n\nlet csvOutput = '';\n\nif (!fileExists) {\n  csvOutput += columns.join(',') + '\\n';\n}\n\nfor (const item of sourceItems) {\n  const rowData = {\n    ...item.json,\n    notificationSent\n  };\n\n  const row = columns.map((column) => {\n    return escapeCsvValue(rowData[column]);\n  });\n\n  csvOutput += row.join(',') + '\\n';\n}\n\nfs.appendFileSync(filePath, csvOutput, 'utf8');\n\nreturn sourceItems.map((item) => {\n  return {\n    json: {\n      ...item.json,\n      notificationSent,\n      csvLogged: true,\n      csvPath: filePath\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -144
+      ],
+      "id": "aafad230-93b7-4237-adf3-c7bf7dd2e49e",
+      "name": "Log to CSV"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const fs = require(\"fs\");\nconst path = require(\"path\");\n\nfunction safe(value) {\n  if (value === null || value === undefined || value === \"\") {\n    return \"N/A\";\n  }\n\n  return String(value);\n}\n\nconst error = $json.error || {};\nconst node = error.node || {};\n\nconst now = new Date();\nconst date = now.toISOString().slice(0, 10);\n\nconst logsDir = \"/logs\";\nconst filePath = path.join(logsDir, `${date}-errors.log`);\n\nfs.mkdirSync(logsDir, { recursive: true });\n\nconst logEntry = [\n  \"============================================================\",\n  `Time: ${now.toISOString()}`,\n  `Workflow Name: Weather Forecast`,\n  `Failed Node: Normalize Azure Response`,\n  `Error Message: ${safe($json.errorMessage)}`,\n  \"\"\n].join(\"\\n\");\n\nfs.appendFileSync(filePath, logEntry + \"\\n\", \"utf8\");\n\nreturn {\n  json: {\n    createdAt: now.toISOString(),\n    failedNode: \"Normalize Azure Response\",\n    errorMessage: $json.errorMessage,\n    errorLogWritten: true,\n    errorLogFile: filePath\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        96
+      ],
+      "id": "c1fe01e8-aa2b-47e5-979a-344ed170be90",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request: Open-Meteo API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request: Open-Meteo API": {
+      "main": [
+        [
+          {
+            "node": "Transform Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Azure AI Summary": {
+      "main": [
+        [
+          {
+            "node": "Normalize Azure Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log to CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send an Email": {
+      "main": [
+        [
+          {
+            "node": "Log to CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform Response": {
+      "main": [
+        [
+          {
+            "node": "Azure AI Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Azure Response": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Stop: Azure AI Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b3779911-1c16-466c-8b71-71df76416b43",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "34b4e6043c6ca26b945320d7e1d54c509a801020e3b57689263d33ed5a21eac7"
+  },
+  "id": "jIES0W3GLI2d5ZYX",
+  "tags": []
+}
